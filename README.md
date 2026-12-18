@@ -28,9 +28,9 @@ This document records the configurations, official references, and complete step
   - [Phase 1: Base Secure Boot with `sbctl` (Default UKI Only)](#phase-1-base-secure-boot-with-sbctl-default-uki-only)
   - [Phase 2: Add Only the `[cachyos]` Repository on Arch Linux](#phase-2-add-only-the-cachyos-repository-on-arch-linux)
   - [Phase 3: Install EAC Kernel, Signed Bootloader, and NVIDIA Driver](#phase-3-install-eac-kernel-signed-bootloader-and-nvidia-driver)
+  - [Optional Alternative: Automation with `cachyos-settings` (`eac-setup`)](#optional-alternative-automation-with-cachyos-settings-eac-setup)
   - [Phase 4: Manually Configure the EAC Entry and Protect Signatures](#phase-4-manually-configure-the-eac-entry-and-protect-signatures)
   - [Phase 5: Enroll `CachyOS EAC CA` in UEFI and Ensure Secure Boot is Active](#phase-5-enroll-cachyos-eac-ca-in-uefi-and-ensure-secure-boot-is-active)
-  - [Optional Alternative: Automation with `cachyos-settings` (`eac-setup`)](#optional-alternative-automation-with-cachyos-settings-eac-setup)
 - [4. Automated Direct Kernel Auditor (`check-eac-compliance.sh`)](#4-automated-direct-kernel-auditor-check-eac-compliancesh)
 - [5. Post-Boot Verification Guide](#5-post-boot-verification-guide)
 - [6. Maintenance and Updates](#6-maintenance-and-updates)
@@ -228,6 +228,20 @@ To keep your system **pure Arch Linux** (without adding `*-v3`/`*-v4` repositori
 
 ---
 
+### Optional Alternative: Automation with `cachyos-settings` (`eac-setup`)
+
+After completing **Phase 3** (with the `[cachyos]` repository, the `cachyos-eac-signing-key` certificate, and your `sbctl` keys already in place), you can **keep the setup 100% manual** by following **Phases 4 and 5** below, **or** use CachyOS's official `eac-setup` script to automate `/boot/loader/entries/cachyos-eac.conf` and bootloader configuration:
+
+```bash
+sudo pacman -S cachyos-settings
+sudo eac-setup
+```
+
+> [!NOTE]
+> The `cachyos-settings` package installs and enables additional services (`ananicy-cpp`, `systemd-oomd`, `cachyos-iw-set-regdomain`) and CachyOS-specific sysctls. Once setup is complete, you can disable those services or even remove `cachyos-settings` (`sudo pacman -Rns cachyos-settings`) while keeping `/boot/loader/entries/cachyos-eac.conf` working normally. Then confirm with `sudo sbctl list-enrolled-keys` (Phase 5, Step 3) that `CachyOS EAC CA` is enrolled in UEFI.
+
+---
+
 ### Phase 4: Manually Configure the EAC Entry and Protect Signatures
 
 > [!IMPORTANT]
@@ -352,20 +366,6 @@ Then skip straight to **Step 3** below to confirm `CachyOS EAC CA` appears in `D
 
 4. **Enable Secure Boot in BIOS/UEFI (only if you followed Option B):**
    Reboot into BIOS/UEFI again (`systemctl reboot --firmware-setup`), set **Secure Boot → Enabled**, save, and exit.
-
----
-
-### Optional Alternative: Automation with `cachyos-settings` (`eac-setup`)
-
-If you prefer to automate Phases 4 and 5 instead of creating `/boot/loader/entries/cachyos-eac.conf` manually, CachyOS provides the `eac-setup` and `eac-status` utilities in the **optional** `cachyos-settings` package:
-
-```bash
-sudo pacman -S cachyos-settings
-sudo eac-setup
-```
-
-> [!NOTE]
-> The `cachyos-settings` package installs and enables additional services (`ananicy-cpp`, `systemd-oomd`, `cachyos-iw-set-regdomain`) and CachyOS-specific sysctls. Once setup is complete, you can disable those services or even remove `cachyos-settings` (`sudo pacman -Rns cachyos-settings`) while keeping `/boot/loader/entries/cachyos-eac.conf` working normally.
 
 ---
 
