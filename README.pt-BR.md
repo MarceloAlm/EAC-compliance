@@ -24,6 +24,7 @@ Este documento registra as configurações, referências oficiais e o passo a pa
   - [1.1. Matriz de Vetores de Defesa e Restrições Práticas no Sistema](#11-matriz-de-vetores-de-defesa-e-restrições-práticas-no-sistema)
 - [2. Arquitetura de Duplo Boot no Arch Linux (Uso Diário vs. EAC v2)](#2-arquitetura-de-duplo-boot-no-arch-linux-uso-diário-vs-eac-v2)
 - [3. Passo a Passo de Implementação Manual (Sem `eac-setup`)](#3-passo-a-passo-de-implementação-manual-sem-eac-setup)
+  - [Fase 0: Pré-checagem de Compatibilidade (Somente Leitura)](#fase-0-pré-checagem-de-compatibilidade-somente-leitura)
   - [Fase 1: Secure Boot Base com `sbctl` (Apenas UKI Padrão)](#fase-1-secure-boot-base-com-sbctl-apenas-uki-padrão)
   - [Fase 2: Adicionar Apenas o Repositório `[cachyos]` no Arch Linux](#fase-2-adicionar-apenas-o-repositório-cachyos-no-arch-linux)
   - [Fase 3: Instalar Kernel EAC, Bootloader Assinado e Driver NVIDIA](#fase-3-instalar-kernel-eac-bootloader-assinado-e-driver-nvidia)
@@ -79,6 +80,49 @@ Ao manter os dois kernels em paralelo, você evita todas as restrições do Lock
 
 > [!NOTE]
 > **Escopo de Bootloader (UKI + `systemd-boot`):** Este guia é direcionado exclusivamente a ambientes com **Unified Kernel Image (UKI)** (`/boot/EFI/Linux/arch-linux.efi`) para o kernel padrão do Arch e **`systemd-boot`** como gerenciador de boot (com a ESP montada em `/boot`). Outros bootloaders como **GRUB** ou **rEFInd** não foram testados e não são cobertos por este roteiro.
+
+### Fase 0: Pré-checagem de Compatibilidade (Somente Leitura)
+
+Antes de alterar qualquer arquivo ou pacote no sistema, execute o bloco abaixo (somente leitura) para confirmar se esta instalação atende aos pré-requisitos até o fim do guia:
+
+```bash
+echo "=== 1. UEFI ==="
+[ -d /sys/firmware/efi/efivars ] && echo "OK: UEFI ativo" || echo "BLOQUEIO: Sistema em modo Legacy/BIOS"
+
+echo "=== 2. TPM 2.0 ==="
+tpm_ver=$(cat /sys/class/tpm/tpm0/tpm_version_major 2>/dev/null || echo "ausente")
+[ "$tpm_ver" = "2" ] && echo "OK: TPM 2.0 detectado" || echo "BLOQUEIO: TPM 2.0 não detectado (valor: $tpm_ver)"
+
+echo "=== 3. ESP e Espaço em /boot ==="
+esp=$(bootctl --print-esp-path 2>/dev/null || echo "não detectada")
+echo "ESP: $esp (esperado: /boot)"
+df -h /boot
+
+echo "=== 4. UKI Padrão ==="
+ls -lh /boot/EFI/Linux/arch-linux.efi 2>/dev/null || echo "AVISO: UKI padrão não encontrada (configure antes da Fase 1)"
+
+echo "=== 5. Relógio NTP ==="
+timedatectl status | grep -E "System clock|NTP"
+
+echo "=== 6. IOMMU (VT-d / AMD-Vi) ==="
+ls /sys/kernel/iommu_groups 2>/dev/null | head -n 5
+echo "Total grupos IOMMU: $(ls /sys/kernel/iommu_groups 2>/dev/null | wc -l)"
+
+echo "=== 7. Estado do sbctl / Secure Boot ==="
+sudo sbctl status 2>/dev/null || echo "INFO: sbctl ainda não instalado (será instalado na Fase 1)"
+
+echo "=== 8. GPU e Pacotes NVIDIA/DKMS ==="
+lspci | grep -iE "VGA|3D"
+pacman -Q linux nvidia-open 2>/dev/null || true
+pacman -Qsq 'nvidia.*dkms' || echo "Nenhum pacote NVIDIA DKMS instalado"
+```
+
+**Como interpretar antes de seguir:**
+- **Bloqueios reais (pare e resolva na BIOS/instalação antes):** `UEFI` ausente (Legacy/BIOS) ou `TPM 2.0` ausente/desativado na BIOS.
+- **Atenções antes da Fase 1/3/4:** se `ESP` não for `/boot`, ajuste os caminhos da Fase 4; se `Total grupos IOMMU` for `0`, habilite **VT-d** (Intel) ou **AMD-Vi / IOMMU** (AMD) na BIOS (ou confirme que só aparecerão após os parâmetros de kernel da Fase 4); se houver menos de ~200 MiB livres em `/boot`, libere espaço antes da Fase 3.
+- **Atalho na Fase 5:** se `sudo sbctl status` já mostrar `Secure Boot: ✓ Enabled` e `Installed: ✓`, você poderá usar a **Opção A** (sem *Setup Mode*).
+
+---
 
 ### Fase 1: Secure Boot Base com `sbctl` (Apenas UKI Padrão)
 
@@ -163,16 +207,21 @@ Para manter o seu sistema **Arch Linux puro** (sem adicionar repositórios `*-v3
 
 ### Fase 3: Instalar Kernel EAC, Bootloader Assinado e Driver NVIDIA
 
-> [!WARNING]
-> **Conflito com pacotes NVIDIA DKMS:** Se esta instalação já possuir `nvidia-open-dkms`, `nvidia-dkms` ou `nvidia-580xx-dkms` (verifique com `pacman -Qsq 'nvidia.*dkms'`), remova o pacote DKMS antes de instalar `linux-cachyos-eac-nvidia-open` para evitar conflito com `NVIDIA-MODULE` (veja os detalhes na [Seção 6](#6-manutenção-e-atualizações)).
+1. **Verificar pacotes NVIDIA/DKMS e kernel padrão com `pacman` (apenas para GPUs NVIDIA):**
+   ```bash
+   pacman -Q linux nvidia-open 2>/dev/null || true
+   pacman -Qsq 'nvidia.*dkms' || true
+   ```
+   - **Conflito DKMS (`NVIDIA-MODULE`):** se o segundo comando listar `nvidia-open-dkms`, `nvidia-dkms` ou `nvidia-580xx-dkms`, remova o pacote DKMS antes de prosseguir (veja os detalhes na [Seção 6](#6-manutenção-e-atualizações)).
+   - **Driver no kernel padrão (`linux`):** se `linux` estiver instalado e `nvidia-open` não estiver, adicione `nvidia-open` ao passo seguinte **somente** se você também precisar do driver NVIDIA no kernel padrão `linux`.
 
-**Instale os pacotes necessários do Arch e do `[cachyos]`:**
-```bash
-sudo pacman -S sbsigntools tpm2-tools efibootmgr \
-  cachyos-eac-signing-key linux-cachyos-eac systemd-boot-cachyos-signed \
-  linux-cachyos-eac-nvidia-open nvidia-open
-```
-*(Para GPUs NVIDIA Turing ou mais novas — GTX 16xx / RTX 20xx+ — use `linux-cachyos-eac-nvidia-open` + `nvidia-open`. Para Maxwell/Pascal/Volta, use `linux-cachyos-eac-nvidia-580xx`. Em GPUs **AMD ou Intel**, omita os pacotes NVIDIA).*
+2. **Instalar os pacotes necessários do Arch e do `[cachyos]`:**
+   ```bash
+   sudo pacman -S sbsigntools tpm2-tools efibootmgr \
+     cachyos-eac-signing-key linux-cachyos-eac systemd-boot-cachyos-signed \
+     linux-cachyos-eac-nvidia-open
+   ```
+   *(Para GPUs NVIDIA Turing ou mais novas — GTX 16xx / RTX 20xx+ — use `linux-cachyos-eac-nvidia-open`. Para Maxwell/Pascal/Volta, use `linux-cachyos-eac-nvidia-580xx`. Em GPUs **AMD ou Intel**, omita os pacotes NVIDIA).*
 
 ---
 
