@@ -139,8 +139,9 @@ Consulte o guia oficial do [ArchWiki: sbctl](https://wiki.archlinux.org/title/Sb
    ```bash
    sudo sbctl sign -s /boot/EFI/Linux/arch-linux.efi
    ```
-   > [!IMPORTANT]
-   > **Não** adicione `/boot/EFI/systemd/systemd-bootx64.efi`, `/boot/EFI/BOOT/BOOTX64.EFI` nem `/boot/vmlinuz-linux-cachyos-eac` ao banco do `sbctl`. Esses arquivos usarão a assinatura oficial da **CachyOS EAC CA** (instalada na Fase 3). Se o `sbctl` re-assiná-los com sua chave local, a verificação do EAC falhará.
+
+> [!IMPORTANT]
+> **Não** adicione `/boot/EFI/systemd/systemd-bootx64.efi`, `/boot/EFI/BOOT/BOOTX64.EFI` nem `/boot/vmlinuz-linux-cachyos-eac` ao banco do `sbctl`. Esses arquivos usarão a assinatura oficial da **CachyOS EAC CA** (instalada na Fase 3). Se o `sbctl` re-assiná-los com sua chave local, a verificação do EAC falhará.
 
 ---
 
@@ -155,12 +156,14 @@ Para manter o seu sistema **Arch Linux puro** (sem adicionar repositórios `*-v3
    sudo pacman-key --lsign-key F3B607488DB35A47
    sudo pacman-key --list-keys F3B607488DB35A47
    ```
-   > [!NOTE]
-   > Confirme na saída do `--list-keys` que a chave `F3B607488DB35A47` aparece com nível de confiança (`[  full  ]` ou `[ultimate]`). Se `hkps://keyserver.ubuntu.com` falhar, tente `hkps://keys.openpgp.org`.
+
+> [!NOTE]
+> Confirme na saída do `--list-keys` que a chave `F3B607488DB35A47` aparece com nível de confiança (`[  full  ]` ou `[ultimate]`). Se `hkps://keyserver.ubuntu.com` falhar, tente `hkps://keys.openpgp.org`.
 
 2. **Resolver os nomes versionados atuais, validar os arquivos e instalar somente `cachyos-keyring` e `cachyos-mirrorlist`:**
-   > [!WARNING]
-   > **Não** use o script automatizado `cachyos-repo.sh` (ele adiciona repositórios `*-v3`/`*-v4` e substitui pacotes base do Arch). Também **não** passe URLs sem versão (`*-any.pkg.tar.zst`): o servidor `mirror.cachyos.org` retorna uma página HTML com HTTP 200 para caminhos inexistentes, fazendo o `pacman -U` falhar com erro de assinatura/pacote corrompido.
+
+> [!WARNING]
+> **Não** use o script automatizado `cachyos-repo.sh` (ele adiciona repositórios `*-v3`/`*-v4` e substitui pacotes base do Arch). Também **não** passe URLs sem versão (`*-any.pkg.tar.zst`): o servidor `mirror.cachyos.org` retorna uma página HTML com HTTP 200 para caminhos inexistentes, fazendo o `pacman -U` falhar com erro de assinatura/pacote corrompido.
 
    Execute o bloco abaixo (seguro tanto para uma execução limpa quanto para quem já tentou antes e recebeu erro de assinatura):
    ```bash
@@ -250,12 +253,13 @@ Para manter o seu sistema **Arch Linux puro** (sem adicionar repositórios `*-v3
    cat /etc/cmdline.d/*.conf 2>/dev/null || true
    lsblk -o NAME,FSTYPE,LABEL,PARTUUID,MOUNTPOINTS
    ```
-   > [!TIP]
-   > **Estratégia de concatenação (mesma abordagem do `eac-setup`):** copie a linha base obtida acima (removendo `initrd=...`, se houver, e parâmetros de hibernação `resume=` / `resume_offset=`) e **anexe ao final** o bloco de parâmetros EAC correspondente à sua CPU:
-   > - **CPU Intel:** `lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0 intel_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1`
-   > - **CPU AMD:** `lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0 amd_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1`
-   >
-   > No kernel Linux, quando há parâmetros conflitantes na linha de comando, **a última ocorrência prevalece** (*last-wins*), garantindo que as exigências do EAC sobrescrevam configurações prévias do seu `cmdline`.
+
+> [!TIP]
+> **Estratégia de concatenação (mesma abordagem do `eac-setup`):** copie a linha base obtida acima (removendo `initrd=...`, se houver, e parâmetros de hibernação `resume=` / `resume_offset=`) e **anexe ao final** o bloco de parâmetros EAC correspondente à sua CPU:
+> - **CPU Intel:** `lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0 intel_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1`
+> - **CPU AMD:** `lockdown=integrity lsm=landlock,lockdown,yama,integrity,bpf iommu.passthrough=0 amd_iommu=on module.sig_enforce=1 sysctl.kernel.kexec_load_disabled=1`
+>
+> No kernel Linux, quando há parâmetros conflitantes na linha de comando, **a última ocorrência prevalece** (*last-wins*), garantindo que as exigências do EAC sobrescrevam configurações prévias do seu `cmdline`.
 
    Crie `/boot/loader/entries/cachyos-eac.conf` usando preferencialmente a **concatenação acima** (preservando Btrfs `rootflags=subvol=@`, LUKS `cryptdevice=`/`rd.luks.name=`, etc.). Os modelos abaixo são apenas referência para **ext4 sem criptografia** (substitua `<SEU-ROOT-PARTUUID>` pelo valor real de `lsblk` e ajuste `rootfstype=`/`rootflags=` se usar `btrfs` ou outro sistema de arquivos):
 
