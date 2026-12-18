@@ -220,7 +220,7 @@ To keep your system **pure Arch Linux** (without adding `*-v3`/`*-v4` repositori
 
 2. **Install the required packages from Arch and `[cachyos]`:**
    ```bash
-   sudo pacman -S sbsigntools tpm2-tools efibootmgr \
+   sudo pacman -S sbsigntools \
      cachyos-eac-signing-key linux-cachyos-eac systemd-boot-cachyos-signed \
      linux-cachyos-eac-nvidia-open
    ```
