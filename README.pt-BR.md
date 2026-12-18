@@ -24,11 +24,11 @@ Este documento registra as configurações, referências oficiais e o passo a pa
   - [1.1. Matriz de Vetores de Defesa e Restrições Práticas no Sistema](#11-matriz-de-vetores-de-defesa-e-restrições-práticas-no-sistema)
 - [2. Arquitetura de Duplo Boot no Arch Linux (Uso Diário vs. EAC v2)](#2-arquitetura-de-duplo-boot-no-arch-linux-uso-diário-vs-eac-v2)
 - [3. Passo a Passo de Implementação Manual (Sem `eac-setup`)](#3-passo-a-passo-de-implementação-manual-sem-eac-setup)
-  - [Fase 1: Secure Boot Base com `sbctl` (Apenas Kernel Padrão)](#fase-1-secure-boot-base-com-sbctl-apenas-kernel-padrão)
+  - [Fase 1: Secure Boot Base com `sbctl` (Apenas UKI Padrão)](#fase-1-secure-boot-base-com-sbctl-apenas-uki-padrão)
   - [Fase 2: Adicionar Apenas o Repositório `[cachyos]` no Arch Linux](#fase-2-adicionar-apenas-o-repositório-cachyos-no-arch-linux)
   - [Fase 3: Instalar Kernel EAC, Bootloader Assinado e Driver NVIDIA](#fase-3-instalar-kernel-eac-bootloader-assinado-e-driver-nvidia)
   - [Fase 4: Configurar Manualmente a Entrada EAC e Proteger Assinaturas](#fase-4-configurar-manualmente-a-entrada-eac-e-proteger-assinaturas)
-  - [Fase 5: Matricular Chaves na UEFI (`--microsoft --custom`) e Ativar Secure Boot](#fase-5-matricular-chaves-na-uefi---microsoft---custom-e-ativar-secure-boot)
+  - [Fase 5: Matricular `CachyOS EAC CA` na UEFI e Garantir Secure Boot Ativo](#fase-5-matricular-cachyos-eac-ca-na-uefi-e-garantir-secure-boot-ativo)
   - [Alternativa Opcional: Automação com `cachyos-settings` (`eac-setup`)](#alternativa-opcional-automação-com-cachyos-settings-eac-setup)
 - [4. Auditor Automatizado de Kernel Direto (`check-eac-compliance.sh`)](#4-auditor-automatizado-de-kernel-direto-check-eac-compliancesh)
 - [5. Guia de Verificação Pós-Boot](#5-guia-de-verificação-pós-boot)
@@ -77,7 +77,10 @@ Ao manter os dois kernels em paralelo, você evita todas as restrições do Lock
 
 ## 3. Passo a Passo de Implementação Manual (Sem `eac-setup`)
 
-### Fase 1: Secure Boot Base com `sbctl` (Apenas Kernel Padrão)
+> [!NOTE]
+> **Escopo de Bootloader (UKI + `systemd-boot`):** Este guia é direcionado exclusivamente a ambientes com **Unified Kernel Image (UKI)** (`/boot/EFI/Linux/arch-linux.efi`) para o kernel padrão do Arch e **`systemd-boot`** como gerenciador de boot (com a ESP montada em `/boot`). Outros bootloaders como **GRUB** ou **rEFInd** não foram testados e não são cobertos por este roteiro.
+
+### Fase 1: Secure Boot Base com `sbctl` (Apenas UKI Padrão)
 
 Consulte o guia oficial do [ArchWiki: sbctl](https://wiki.archlinux.org/title/Sbctl):
 
@@ -87,7 +90,8 @@ Consulte o guia oficial do [ArchWiki: sbctl](https://wiki.archlinux.org/title/Sb
    sudo sbctl create-keys
    ```
 
-2. **Assine apenas a sua UKI padrão (e/ou kernel padrão) com o `sbctl`:**
+2. **Assine apenas a sua UKI padrão (`/boot/EFI/Linux/arch-linux.efi`) com o `sbctl`:**
+   *(Pré-requisito: confirme que `/boot/EFI/Linux/arch-linux.efi` existe com `ls -la /boot/EFI/Linux/arch-linux.efi`. Em instalações novas do Arch que ainda não usam UKI, configure `default_uki="/boot/EFI/Linux/arch-linux.efi"` em `/etc/mkinitcpio.d/linux.preset` + `/etc/kernel/cmdline` e execute `sudo mkinitcpio -P` conforme [ArchWiki: Unified Kernel Image](https://wiki.archlinux.org/title/Unified_kernel_image) antes de assinar).*
    ```bash
    sudo sbctl sign -s /boot/EFI/Linux/arch-linux.efi
    ```
@@ -100,20 +104,51 @@ Consulte o guia oficial do [ArchWiki: sbctl](https://wiki.archlinux.org/title/Sb
 
 Para manter o seu sistema **Arch Linux puro** (sem adicionar repositórios `*-v3`/`*-v4` e sem substituir pacotes base do Arch pelas compilações do CachyOS), faça a instalação **manual** da chave GPG, do mirrorlist e do bloco `[cachyos]` no final do `/etc/pacman.conf`:
 
-1. **Importar e assinar localmente a chave GPG oficial do CachyOS:**
+1. **Importar e assinar localmente a chave GPG oficial do CachyOS (e validar antes de prosseguir):**
+   *(Em uma instalação nova do Arch, certifique-se de que o relógio está sincronizado com `timedatectl status` e que `sudo pacman-key --init && sudo pacman-key --populate archlinux` já foi executado).*
    ```bash
-   sudo pacman-key --recv-keys F3B607488DB35A47 --keyserver keyserver.ubuntu.com
+   sudo pacman-key --recv-keys F3B607488DB35A47 --keyserver hkps://keyserver.ubuntu.com
    sudo pacman-key --lsign-key F3B607488DB35A47
+   sudo pacman-key --list-keys F3B607488DB35A47
    ```
+   > [!NOTE]
+   > Confirme na saída do `--list-keys` que a chave `F3B607488DB35A47` aparece com nível de confiança (`[  full  ]` ou `[ultimate]`). Se `hkps://keyserver.ubuntu.com` falhar, tente `hkps://keys.openpgp.org`.
 
-2. **Instalar somente `cachyos-keyring` e `cachyos-mirrorlist`:**
+2. **Resolver os nomes versionados atuais, validar os arquivos e instalar somente `cachyos-keyring` e `cachyos-mirrorlist`:**
+   > [!WARNING]
+   > **Não** use o script automatizado `cachyos-repo.sh` (ele adiciona repositórios `*-v3`/`*-v4` e substitui pacotes base do Arch). Também **não** passe URLs sem versão (`*-any.pkg.tar.zst`): o servidor `mirror.cachyos.org` retorna uma página HTML com HTTP 200 para caminhos inexistentes, fazendo o `pacman -U` falhar com erro de assinatura/pacote corrompido.
+
+   Execute o bloco abaixo (seguro tanto para uma execução limpa quanto para quem já tentou antes e recebeu erro de assinatura):
    ```bash
-   sudo pacman -U \
-     'https://mirror.cachyos.org/repo/x86_64/cachyos/cachyos-keyring-any.pkg.tar.zst' \
-     'https://mirror.cachyos.org/repo/x86_64/cachyos/cachyos-mirrorlist-any.pkg.tar.zst'
+   # Limpa eventuais restos HTML de tentativas antigas sem versão (inofensivo se não existirem)
+   sudo rm -f /var/cache/pacman/pkg/cachyos-keyring-any.pkg.tar.zst* \
+              /var/cache/pacman/pkg/cachyos-mirrorlist-any.pkg.tar.zst*
+
+   REPO_URL="https://mirror.cachyos.org/repo/x86_64/cachyos"
+   INDEX=$(curl -fsSL "$REPO_URL/")
+   KEYRING_PKG=$(printf '%s\n' "$INDEX" | grep -oE 'cachyos-keyring-[^"<> ]+-any\.pkg\.tar\.zst' | head -n1)
+   MIRROR_PKG=$(printf '%s\n' "$INDEX" | grep -oE 'cachyos-mirrorlist-[^"<> ]+-any\.pkg\.tar\.zst' | head -n1)
+
+   OK=1
+   for pkg in "$KEYRING_PKG" "$MIRROR_PKG"; do
+     if [ -z "$pkg" ]; then
+       echo "ERRO: pacote não encontrado no índice"; OK=0; break
+     fi
+     for ext in "" ".sig"; do
+       ctype=$(curl -fsSIL "$REPO_URL/$pkg$ext" | awk 'tolower($1)=="content-type:" {ct=tolower($2)} END {print ct}' | tr -d '\r')
+       if [ -z "$ctype" ] || [ "$ctype" = "text/html" ]; then
+         echo "ERRO: $pkg$ext inválido no servidor (content-type: ${ctype:-vazio})"; OK=0; break 2
+       fi
+     done
+     echo "OK: $pkg e $pkg.sig validados"
+   done
+
+   if [ "$OK" -eq 1 ]; then
+     sudo pacman -U --needed "$REPO_URL/$KEYRING_PKG" "$REPO_URL/$MIRROR_PKG"
+   fi
    ```
 
-3. **Adicionar apenas `[cachyos]` no final do `/etc/pacman.conf` (`sudo vim /etc/pacman.conf`), abaixo de `[core]`, `[extra]` e `[multilib]`:**
+3. **Adicionar apenas `[cachyos]` no final do `/etc/pacman.conf` (`sudo nano /etc/pacman.conf` ou `sudo vim /etc/pacman.conf`), abaixo de `[core]`, `[extra]` e `[multilib]`:**
    ```ini
    [cachyos]
    Include = /etc/pacman.d/cachyos-mirrorlist
@@ -128,6 +163,9 @@ Para manter o seu sistema **Arch Linux puro** (sem adicionar repositórios `*-v3
 
 ### Fase 3: Instalar Kernel EAC, Bootloader Assinado e Driver NVIDIA
 
+> [!WARNING]
+> **Conflito com pacotes NVIDIA DKMS:** Se esta instalação já possuir `nvidia-open-dkms`, `nvidia-dkms` ou `nvidia-580xx-dkms` (verifique com `pacman -Qsq 'nvidia.*dkms'`), remova o pacote DKMS antes de instalar `linux-cachyos-eac-nvidia-open` para evitar conflito com `NVIDIA-MODULE` (veja os detalhes na [Seção 6](#6-manutenção-e-atualizações)).
+
 **Instale os pacotes necessários do Arch e do `[cachyos]`:**
 ```bash
 sudo pacman -S sbsigntools tpm2-tools efibootmgr \
@@ -140,9 +178,13 @@ sudo pacman -S sbsigntools tpm2-tools efibootmgr \
 
 ### Fase 4: Configurar Manualmente a Entrada EAC e Proteger Assinaturas
 
-1. **Garantir que `sbctl` não gerencia os binários assinados pelo CachyOS:**
-   Caso você já tivesse registrado o `systemd-boot` ou `BOOTX64.EFI` anteriormente no `sbctl`, remova-os do banco local e restaure a assinatura oficial do CachyOS:
+> [!IMPORTANT]
+> **Pré-requisito de caminho da ESP:** Os comandos abaixo assumem a partição EFI (ESP) montada em `/boot`. Confirme antes com `bootctl --print-esp-path` — se retornar `/efi` ou `/boot/efi`, ajuste os caminhos `/boot/EFI/...` e `/boot/loader/...` de acordo.
+
+1. **Inicializar o `systemd-boot` na ESP e garantir que `sbctl` não gerencia os binários do CachyOS:**
+   Execute `bootctl install` primeiro para garantir que `/boot/EFI/systemd/`, `/boot/EFI/BOOT/` e `/boot/loader/entries/` existam (inclusive em instalações novas ou migradas de outro bootloader), remova eventuais registros antigos do `sbctl` e assegure que os dois binários EFI na ESP contenham a assinatura oficial do CachyOS:
    ```bash
+   sudo bootctl install
    sudo sbctl remove-file /boot/EFI/BOOT/BOOTX64.EFI 2>/dev/null || true
    sudo sbctl remove-file /boot/EFI/systemd/systemd-bootx64.efi 2>/dev/null || true
    sudo sbctl remove-file /boot/vmlinuz-linux-cachyos-eac 2>/dev/null || true
@@ -166,7 +208,7 @@ sudo pacman -S sbsigntools tpm2-tools efibootmgr \
    >
    > No kernel Linux, quando há parâmetros conflitantes na linha de comando, **a última ocorrência prevalece** (*last-wins*), garantindo que as exigências do EAC sobrescrevam configurações prévias do seu `cmdline`.
 
-   Crie o arquivo `/boot/loader/entries/cachyos-eac.conf` usando essa concatenação ou seguindo os modelos completos abaixo conforme sua GPU/CPU (substituindo `<SEU-ROOT-PARTUUID>` pelo valor real e ajustando `rootfstype=` se usar `btrfs`/outro):
+   Crie `/boot/loader/entries/cachyos-eac.conf` usando preferencialmente a **concatenação acima** (preservando Btrfs `rootflags=subvol=@`, LUKS `cryptdevice=`/`rd.luks.name=`, etc.). Os modelos abaixo são apenas referência para **ext4 sem criptografia** (substitua `<SEU-ROOT-PARTUUID>` pelo valor real de `lsblk` e ajuste `rootfstype=`/`rootflags=` se usar `btrfs` ou outro sistema de arquivos):
 
    - **NVIDIA** *(CPU Intel; em CPUs AMD, substitua `intel_iommu=on` por `amd_iommu=on`)*:
      ```bash
@@ -188,13 +230,13 @@ sudo pacman -S sbsigntools tpm2-tools efibootmgr \
      EOF
      ```
 
-3. **Confirmar que o `systemd-boot` assinado está na NVRAM e verificar assinaturas:**
+3. **Verificar as assinaturas oficiais do kernel e dos bootloaders na ESP:**
    ```bash
-   sudo bootctl install
    sudo sbverify --list /boot/vmlinuz-linux-cachyos-eac
    sudo sbverify --list /boot/EFI/systemd/systemd-bootx64.efi
+   sudo sbverify --list /boot/EFI/BOOT/BOOTX64.EFI
    ```
-   *(Ambos devem exibir `subject: /CN=CachyOS EAC Signing ...` emitido por `issuer: /CN=CachyOS EAC CA/O=CachyOS`).*
+   *(Todos devem exibir `subject: /CN=CachyOS EAC Signing ...` emitido por `issuer: /CN=CachyOS EAC CA/O=CachyOS`).*
 
 #### Resumo das Opções EAC e Precedência (*Last-Wins*)
 
@@ -211,7 +253,36 @@ Ao anexar os parâmetros EAC ao final do `cmdline`, eles **sobrepõem ou invalid
 
 ---
 
-### Fase 5: Matricular Chaves na UEFI (`--microsoft --custom`) e Ativar Secure Boot
+### Fase 5: Matricular `CachyOS EAC CA` na UEFI e Garantir Secure Boot Ativo
+
+Escolha **uma** das duas opções abaixo conforme o estado atual do seu sistema:
+
+#### Opção A: Secure Boot já ativo com chaves `sbctl` (sem *Setup Mode*)
+
+Se você **já utiliza Secure Boot habilitado e funcionando no Arch com `sbctl`** (`Secure Boot: ✓ Enabled`, `Setup Mode: ✗ Disabled` e `Installed: ✓` em `sudo sbctl status`), não é necessário limpar as chaves na BIOS nem entrar em *Setup Mode*. Como você possui a chave privada **`KEK`** do `sbctl`, basta anexar (`-a`) o certificado `CachyOS EAC CA` diretamente ao banco `db` da UEFI:
+
+> [!NOTE]
+> Esta opção só funciona se a `KEK` do próprio `sbctl` já estiver matriculada na UEFI. Se o Secure Boot atual estiver usando apenas chaves de fábrica/Microsoft, siga a **Opção B**.
+
+```bash
+sudo pacman -S --needed efitools
+WORK_DIR=$(mktemp -d)
+GUID=$(sudo cat /var/lib/sbctl/GUID)
+sudo cert-to-efi-sig-list -g "$GUID" \
+  /usr/share/cachyos-eac/cachyos-eac-ca.crt \
+  "$WORK_DIR/cachyos-eac-ca.esl"
+sudo sign-efi-sig-list -a \
+  -g "$GUID" \
+  -k /var/lib/sbctl/keys/KEK/KEK.key \
+  -c /var/lib/sbctl/keys/KEK/KEK.pem \
+  db "$WORK_DIR/cachyos-eac-ca.esl" "$WORK_DIR/cachyos-eac-ca.auth"
+sudo efi-updatevar -a -f "$WORK_DIR/cachyos-eac-ca.auth" db
+rm -rf "$WORK_DIR"
+```
+
+Em seguida, pule direto para o **Passo 3** abaixo para confirmar que `CachyOS EAC CA` aparece na `DB`.
+
+#### Opção B: Instalação nova ou sem `KEK` do `sbctl` matriculada (via *Setup Mode*)
 
 1. **Colocar a BIOS/UEFI em *Setup Mode*:**
    Reinicie entrando direto no firmware:
@@ -220,21 +291,25 @@ Ao anexar os parâmetros EAC ao final do `cmdline`, eles **sobrepõem ou invalid
    ```
    Na BIOS/UEFI, acesse **Security → Secure Boot**, selecione a opção para limpar/resetar as chaves (*Reset to Setup Mode* / *Clear Secure Boot Keys*), salve e inicie no Arch Linux.
 
-2. **Confirmar `Setup Mode` e matricular as chaves:**
+2. **Confirmar `Installed: ✓`, `Setup Mode: Enabled` e matricular as chaves:**
    ```bash
    sudo sbctl status
+   sudo ls -la /var/lib/sbctl/keys/custom/db/
    sudo sbctl enroll-keys --microsoft --custom
    ```
+   *(Se `Installed` estiver como `✗`, execute `sudo sbctl create-keys` da Fase 1 antes de matricular; se `/var/lib/sbctl/keys/custom/db/` não existir, confirme que `cachyos-eac-signing-key` foi instalado na Fase 3).*
    - `--microsoft`: **obrigatório** para Option ROMs de vídeo (NVIDIA/laptops) e dual-boot Windows.
    - `--custom`: flag booleana que lê automaticamente certificados extras de `/var/lib/sbctl/keys/custom/db/` (onde o pacote `cachyos-eac-signing-key` disponibiliza o certificado `CachyOS EAC CA`, além de `/usr/share/cachyos-eac/cachyos-eac-ca.crt`) e os matricula no banco `db` da UEFI junto com suas chaves do `sbctl` (`/var/lib/sbctl/keys/{PK,KEK,db}/`).
 
-3. **Verificar se as chaves foram carregadas na UEFI:**
+---
+
+3. **Verificar se as chaves foram carregadas na UEFI (válido para Opção A e B):**
    ```bash
    sudo sbctl list-enrolled-keys
    ```
    Confirme que `DB:` exibe sua `Database Key`, os certificados da Microsoft e **`CachyOS EAC CA`**. Alternativas sem o `sbctl`: `mokutil --db` ou `efi-readvar -v db`. *(Se houver entradas duplicadas na `DB`, isso não impede a validação; só é necessário limpar na BIOS e re-matricular uma única vez se a placa-mãe acusar *Secure Boot Violation*).*
 
-4. **Ativar o Secure Boot na BIOS/UEFI:**
+4. **Ativar o Secure Boot na BIOS/UEFI (apenas se seguiu a Opção B):**
    Reinicie novamente na BIOS/UEFI (`systemctl reboot --firmware-setup`), ative **Secure Boot → Enabled**, salve e saia.
 
 ---
