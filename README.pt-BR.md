@@ -312,25 +312,13 @@ Escolha **uma** das duas opções abaixo conforme o estado atual do seu sistema:
 
 #### Opção A: Secure Boot já ativo com chaves `sbctl` (sem *Setup Mode*)
 
-Se você **já utiliza Secure Boot habilitado e funcionando no Arch com `sbctl`** (`Secure Boot: ✓ Enabled`, `Setup Mode: ✗ Disabled` e `Installed: ✓` em `sudo sbctl status`), não é necessário limpar as chaves na BIOS nem entrar em *Setup Mode*. Como você possui a chave privada **`KEK`** do `sbctl`, basta anexar (`-a`) o certificado `CachyOS EAC CA` diretamente ao banco `db` da UEFI:
+Se você **já utiliza Secure Boot habilitado e funcionando no Arch com `sbctl`** (`Secure Boot: ✓ Enabled`, `Setup Mode: ✗ Disabled` e `Installed: ✓` em `sudo sbctl status`), não é necessário limpar as chaves na BIOS, entrar em *Setup Mode* nem instalar pacotes extras. O próprio `sbctl` assina a atualização com a sua **`KEK`** e anexa o certificado `CachyOS EAC CA` (de `/var/lib/sbctl/keys/custom/db/`) diretamente ao banco `db` da UEFI:
 
 > [!NOTE]
 > Esta opção só funciona se a `KEK` do próprio `sbctl` já estiver matriculada na UEFI. Se o Secure Boot atual estiver usando apenas chaves de fábrica/Microsoft, siga a **Opção B**.
 
 ```bash
-sudo pacman -S --needed efitools
-WORK_DIR=$(mktemp -d)
-GUID=$(sudo cat /var/lib/sbctl/GUID)
-sudo cert-to-efi-sig-list -g "$GUID" \
-  /usr/share/cachyos-eac/cachyos-eac-ca.crt \
-  "$WORK_DIR/cachyos-eac-ca.esl"
-sudo sign-efi-sig-list -a \
-  -g "$GUID" \
-  -k /var/lib/sbctl/keys/KEK/KEK.key \
-  -c /var/lib/sbctl/keys/KEK/KEK.pem \
-  db "$WORK_DIR/cachyos-eac-ca.esl" "$WORK_DIR/cachyos-eac-ca.auth"
-sudo efi-updatevar -a -f "$WORK_DIR/cachyos-eac-ca.auth" db
-rm -rf "$WORK_DIR"
+sudo sbctl enroll-keys --append --partial db --custom --ignore-immutable
 ```
 
 Em seguida, pule direto para o **Passo 3** abaixo para confirmar que `CachyOS EAC CA` aparece na `DB`.
