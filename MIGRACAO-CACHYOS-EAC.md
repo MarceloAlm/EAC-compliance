@@ -156,8 +156,8 @@ Para a GPU **RTX 4050** (arquitetura Ada Lovelace), utilize os pacotes pré-comp
    sudo eac-setup
    ```
 
-   > [!WARNING]
-   > **Não** execute `sbctl sign` manualmente no kernel `linux-cachyos-eac` nem no binário do `systemd-boot-cachyos-signed`. Eles já possuem assinaturas oficiais do CachyOS; re-assiná-los com sua chave local quebra a validação do EAC.
+> [!WARNING]
+> **Não** execute `sbctl sign` manualmente no kernel `linux-cachyos-eac` nem no binário do `systemd-boot-cachyos-signed`. Eles já possuem assinaturas oficiais do CachyOS; re-assiná-los com sua chave local quebra a validação do EAC.
 
 ---
 

@@ -101,8 +101,9 @@ Quando o Linux inicializa:
    sudo cp /usr/share/shim-signed/mmx64.efi /boot/EFI/systemd/
    sudo sbctl sign -s /boot/EFI/systemd/mmx64.efi
    ```
-   > [!WARNING]
-   > **NÃO altere nem assine o `shimx64.efi`:** Ele deve permanecer inalterado com a assinatura da Microsoft Corporation UEFI CA.
+
+> [!WARNING]
+> **NÃO altere nem assine o `shimx64.efi`:** Ele deve permanecer inalterado com a assinatura da Microsoft Corporation UEFI CA.
 
 6. **Criar e Cadastrar o Executável `grubx64.efi` no `sbctl`:**
    ```bash
