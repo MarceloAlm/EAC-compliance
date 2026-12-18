@@ -99,7 +99,7 @@ echo "ESP: $esp (esperado: /boot)"
 df -h /boot
 
 echo "=== 4. UKI Padrão ==="
-ls -lh /boot/EFI/Linux/arch-linux.efi 2>/dev/null || echo "AVISO: UKI padrão não encontrada (configure antes da Fase 1)"
+sudo ls -lh /boot/EFI/Linux/arch-linux.efi 2>/dev/null || echo "AVISO: UKI padrão não encontrada (configure antes da Fase 1)"
 
 echo "=== 5. Relógio NTP ==="
 timedatectl status | grep -E "System clock|NTP"
@@ -135,7 +135,7 @@ Consulte o guia oficial do [ArchWiki: sbctl](https://wiki.archlinux.org/title/Sb
    ```
 
 2. **Assine apenas a sua UKI padrão (`/boot/EFI/Linux/arch-linux.efi`) com o `sbctl`:**
-   *(Pré-requisito: confirme que `/boot/EFI/Linux/arch-linux.efi` existe com `ls -la /boot/EFI/Linux/arch-linux.efi`. Em instalações novas do Arch que ainda não usam UKI, configure `default_uki="/boot/EFI/Linux/arch-linux.efi"` em `/etc/mkinitcpio.d/linux.preset` + `/etc/kernel/cmdline` e execute `sudo mkinitcpio -P` conforme [ArchWiki: Unified Kernel Image](https://wiki.archlinux.org/title/Unified_kernel_image) antes de assinar).*
+   *(Pré-requisito: confirme que `/boot/EFI/Linux/arch-linux.efi` existe com `sudo ls -la /boot/EFI/Linux/arch-linux.efi`. Em instalações novas do Arch que ainda não usam UKI, configure `default_uki="/boot/EFI/Linux/arch-linux.efi"` em `/etc/mkinitcpio.d/linux.preset` + `/etc/kernel/cmdline` e execute `sudo mkinitcpio -P` conforme [ArchWiki: Unified Kernel Image](https://wiki.archlinux.org/title/Unified_kernel_image) antes de assinar).*
    ```bash
    sudo sbctl sign -s /boot/EFI/Linux/arch-linux.efi
    ```
